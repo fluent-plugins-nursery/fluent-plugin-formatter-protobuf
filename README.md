@@ -97,6 +97,19 @@ This plugin only supports Protobuf v3.
 | include_paths         | array (required)   | Generated Ruby Protobuf class files path                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `[]`      |
 | require_method        | string (optional)  | Determine how to bring the generated Ruby Protobuf class files into scope. If your generated Ruby Protobuf class files are provided by a Ruby Gem, you may want to use 'require'. If you are providing the generated files as files, you may want to use 'require_relative'                                                                                                                                                                                                                                          | `require` |
 
+You can mix literal paths, gem imports and filesystem globs in `include_paths`:
+
+```aconf
+include_paths ["google/protobuf/duration_pb", "/opt/protos/common_pb.rb", "/opt/protos/events/*_pb.rb"]
+```
+
+The plugin processes entries in order and loads each glob's files in sorted order.
+A literal path that Ruby can load takes precedence over glob matches.
+A pattern that matches no files raises a configuration error. Relative globs start
+in the working directory for `require` and in the plugin file's directory for
+`require_relative`. If the generated files import each other, add the
+`protoc --ruby_out` directory to `RUBYLIB`.
+
 ## Tips
 
 #### 1. I have multiple `_pb.rb` files and they depend on one another. When I use this plugin, I'm getting a `LoadError`.

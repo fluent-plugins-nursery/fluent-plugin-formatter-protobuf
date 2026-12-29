@@ -64,7 +64,7 @@ module Fluent
       config_param :include_paths,
                    :array,
                    default: [],
-                   desc: 'Generated Ruby Protobuf class files path'
+                   desc: 'Generated Ruby Protobuf class files, glob patterns or require paths'
 
       config_param :require_method,
                    :string,
@@ -80,7 +80,9 @@ module Fluent
 
         raise Fluent::ConfigError, "Missing 'include_paths'" if @include_paths.empty?
 
-        @include_paths.each { |path| require_proto!(path) } unless @include_paths.empty?
+        @include_paths.each do |path|
+          expand_include_path(path).each { |file| require_proto!(file) }
+        end
 
         class_lookup = Google::Protobuf::DescriptorPool.generated_pool.lookup(@class_name)
         raise Fluent::ConfigError, "class name '#{@class_name}' not found" if class_lookup.nil?
@@ -108,6 +110,28 @@ module Fluent
         Kernel.method(@require_method.to_sym).call(filename)
       rescue LoadError => e
         raise Fluent::ConfigError, "Unable to load file '#{filename}'. Reason: #{e.message}"
+      end
+
+      private
+
+      def expand_include_path(path)
+        return [path] unless path.match?(/[*?\[{]/)
+
+        base = __dir__ if @require_method == 'require_relative'
+        return [path] if literal_include_path?(path, base)
+
+        files = Dir.glob(path, base: base).map { |file| File.absolute_path(file, base) }.select { |file| File.file?(file) }
+        raise Fluent::ConfigError, "No files matched include path '#{path}'" if files.empty?
+
+        files.sort
+      end
+
+      def literal_include_path?(path, base)
+        feature = base ? File.expand_path(path, base) : path
+        File.file?(feature) || !$LOAD_PATH.resolve_feature_path(feature).nil?
+      rescue LoadError
+        # Ruby 2.7 and 3.0 raise instead of returning nil for a missing feature.
+        false
       end
     end
   end
